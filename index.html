@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ORC plant in 3D</title>
+<meta name="description" content="Interactive 3D model of an organic Rankine cycle plant with an internal heat exchanger and a feed fluid heater. Turn, zoom and tap a component to see its temperature, pressure and power, or follow the fluid step by step from Pump I to the condenser. Realistic daylight scene with blue liquid pipes and orange vapour pipes. Also known as a plant viewer, digital mock-up or 3D schematic.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caladea:wght@700&family=Carlito:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light dark;--panel:light-dark(#ffffff,#14201b);--ink:light-dark(#1b2a24,#eef4f0);--soft:light-dark(#55645d,#a9b8b0);--line:light-dark(#cdd6d1,#34443c);--green:light-dark(#005d22,#5fc487);--on:light-dark(#ffffff,#0c1712);--liq:light-dark(#1f66b0,#7db4ee);--vap:light-dark(#c2410c,#ff9a6b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#c9cecb;color:var(--ink);font:16px/1.45 Carlito,Calibri,"Segoe UI",sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid #f2b21b;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#stage{position:fixed;inset:0;touch-action:none;display:block;width:100%;height:100%;cursor:grab}
+#stage:active{cursor:grabbing}
+h1{position:fixed;left:clamp(16px,3vw,36px);top:clamp(12px,2.4vw,26px);margin:0;font:700 clamp(26px,3.6vw,42px)/1.05 Caladea,Cambria,Georgia,serif;color:#005d22;pointer-events:none;transition:opacity .3s}
+.near h1{opacity:0}
+#load{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(320px,80vw);color:#1b2a24;text-align:center}
+#load i{display:block;height:8px;margin-top:10px;background:#aeb8b2}
+#load b{display:block;height:100%;width:0;background:#005d22}
+</style>
+<canvas id="stage" aria-label="3D model of the plant. Drag to turn, pinch or scroll to zoom."></canvas>
+<h1>How the plant could look</h1>
+<div id="load" role="status"><span id="loadtext">Loading the 3D model</span><i><b id="bar"></b></i></div>
+
+<style>
+#labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+#labels button{position:absolute;left:0;top:0;pointer-events:auto;border:1px solid #1b2a24;border-radius:6px;background:#fff;color:#1b2a24;padding:3px 9px;font-weight:700;font-size:15px;line-height:1.3;white-space:nowrap;will-change:transform}
+#labels button.dot{width:18px;height:18px;padding:0;border-radius:50%;border-width:2px;font-size:0}
+#labels button.dot::after{content:"";position:absolute;inset:-14px}
+#labels button.sel{background:#005d22;border-color:#005d22;color:#fff}
+#labels button.off{visibility:hidden}
+</style>
+<div id="labels"></div>
+
+<style>
+#card{position:fixed;right:clamp(12px,2.4vw,28px);top:clamp(12px,2.4vw,26px);width:min(340px,calc(100vw - 24px));background:var(--panel);border-radius:10px;padding:16px 18px 14px;box-shadow:0 6px 24px #0003}
+#card h2{margin:0 0 2px;font-size:20px;line-height:1.2;padding-right:44px}
+#card p{margin:8px 0 0}
+#step{margin:0!important;color:var(--soft);font-size:14px}
+#kpi{font-size:34px;font-weight:700;line-height:1.1;color:var(--green);margin-top:10px!important}
+#kpi small{display:block;font-size:15px;font-weight:400;color:var(--soft)}
+#card table{width:100%;border-collapse:collapse;margin-top:10px;font-size:15px}
+#card th,#card td{text-align:left;padding:5px 12px 5px 0;border-bottom:1px solid var(--line);vertical-align:top;font-weight:400}
+#card thead th{font-weight:700}#card tbody th{color:var(--soft);white-space:nowrap}
+.L{color:var(--liq)}.V{color:var(--vap)}
+#close{position:absolute;right:6px;top:6px;width:44px;height:44px;border:0;background:none;font-size:26px;line-height:1;color:var(--soft)}
+@media(max-width:700px){
+ #card{left:10px;right:10px;top:auto;bottom:calc(70px + env(safe-area-inset-bottom,0px));width:auto;padding:12px 14px;max-height:52vh;overflow:auto}
+ #card.start{padding:10px 14px}
+ #kpi{font-size:26px;margin-top:6px!important}#kpi small{display:inline;margin-left:8px}
+ #card table{font-size:14px;margin-top:6px}#card th,#card td{padding:3px 8px 3px 0}
+}
+</style>
+<section id="card" class="start" aria-live="polite"></section>
+
+<style>
+nav{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:flex;gap:2px;background:var(--panel);border-radius:10px;padding:4px;box-shadow:0 6px 24px #0003;max-width:calc(100vw - 20px)}
+nav button{height:44px;padding:0 14px;border:0;border-radius:7px;background:none;font-weight:700;white-space:nowrap}
+nav button:hover{background:color-mix(in srgb,var(--ink) 9%,transparent)}
+nav button.go{background:var(--green);color:var(--on)}
+nav button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--green)}
+@media(max-width:700px){nav button{padding:0 11px;font-size:15px}}
+</style>
+<nav aria-label="Controls">
+<button id="prev" aria-label="Previous step">Back</button>
+<button id="next" class="go">Follow the fluid</button>
+<button id="flow" aria-pressed="true">Flow</button>
+<button id="names" aria-pressed="true">Names</button>
+<button id="home">Overview</button>
+</nav>
+
+<script src="three.min.js"></script>
+<script src="OrbitControls.js"></script>
+<script src="RoomEnvironment.js"></script>
+<script>
+{
+// ------------------------------------------------------------------ data: base case of the project
+const S = {1:['25.0','109.7','Subcooled liquid'],2:['25.1','400.3','Compressed liquid'],3:['47.4','400.3','Compressed liquid'],4:['72.2','400.3','Saturated liquid'],5:['72.9','1461','Compressed liquid'],6:['135.0','1461','Superheated vapour'],7:['94.2','400.3','Superheated vapour'],8:['94.2','400.3','Superheated vapour'],9:['94.2','400.3','Superheated vapour'],10:['63.9','109.7','Superheated vapour'],11:['32.2','109.7','Superheated vapour']};
+// id, name, states, key figure, its label, sentence, label point, camera target, camera position
+const C = [
+ {id:'P1',name:'Pump I',s:[1,2],v:'0.12 kW',l:'pump power',t:'Subcooling of 5 K protects the pump against cavitation. A liquid needs very little pumping work.',at:[.6,.25,.62],to:[.75,.3,.55],from:[1.35,-2.9,1.35]},
+ {id:'IHE',name:'Internal heat exchanger (IHE)',short:'Internal heat exchanger',s:[2,3,10,11],v:'10.9 kW',l:'from the vapour to the liquid',t:'The vapour that leaves the low-pressure expander warms the liquid from Pump I. The two streams flow in opposite directions.',at:[1.36,.47,.95],to:[1.4,.6,.8],from:[2.5,-2.9,1.5]},
+ {id:'FFH',name:'Feed fluid heater (FFH)',short:'Feed fluid heater',s:[3,9,4],v:'13.9 %',l:'of the flow is extracted vapour',t:'Liquid and vapour mix directly and leave as saturated liquid.',at:[-.12,.4,1.05],to:[-.1,.6,.9],from:[.5,-2.9,1.6]},
+ {id:'P2',name:'Pump II',s:[4,5],v:'0.54 kW',l:'pump power',t:'It brings the liquid to the evaporator pressure. Both pumps together use 3.5 % of the expander power.',at:[-1.2,.2,.72],to:[-1.2,.3,.6],from:[-.6,-2.9,1.4]},
+ {id:'EV',name:'Evaporator',s:[5,6],v:'100 kW',l:'heat from the hot air',t:'R123 boils at 130 °C and leaves with 5 K of superheat. The air cools from 141.3 to 131.4 °C.',at:[-3.6,.08,1.53],to:[-3.2,.7,1.5],from:[-.7,-4.6,2.5]},
+ {id:'HPE',name:'High-pressure expander (HPE)',short:'High-pressure expander',s:[6,7],v:'9.93 kW',l:'shaft power',t:'The vapour expands to 400 kPa with an isentropic efficiency of 80 %. The expander drives a generator.',at:[-1.74,.62,1.98],to:[-1.3,.6,1.85],from:[-.7,-2.5,2.7]},
+ {id:'VA',name:'Three-way valve',s:[7,8,9],v:'13.9 %',l:'of the vapour goes to the FFH',t:'The rest of the vapour goes to the low-pressure expander.',at:[-.12,.62,2.68],to:[-.12,.6,2.05],from:[.5,-2.4,2.8]},
+ {id:'LPE',name:'Low-pressure expander (LPE)',short:'Low-pressure expander',s:[8,10],v:'8.69 kW',l:'shaft power',t:'The vapour expands to the condenser pressure. The expander drives a generator.',at:[.73,.62,1.98],to:[1.2,.6,1.85],from:[1.8,-2.5,2.7]},
+ {id:'CD',name:'Air-cooled condenser',s:[11,1],v:'82.0 kW',l:'heat to the cooling air',t:'R123 condenses at 30 °C. The cooling air warms up from 20.0 to 24.1 °C.',at:[4.05,-.26,1.62],to:[3.9,.9,1.3],from:[2.2,-4.9,3.6]},
+ {id:'CAB',name:'Electrical cabinet',s:[],v:'17.97 kW',l:'net power of the plant',t:'The two generators feed this cabinet. 9.93 + 8.69 kW come from the expanders and 0.65 kW go to the pumps.',at:[-1.77,.79,1.1],to:[-1.7,.7,.9],from:[-1.2,-2.9,1.5]}];
+C.forEach(c => { for (const k of ['v', 't']) c[k] = c[k].replace(/(\d) (?=(kW|kPa|K|%|°C)\b|%|°C)/g, '$1\u00a0'); });
+const TOUR = ['P1','IHE','FFH','P2','EV','HPE','VA','LPE','CD'];
+const HOME = {to:[.36,1,1.22],from:[1.35,-9.3,3.05]};
+const $ = i => document.getElementById(i), still = matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+// ------------------------------------------------------------------ card
+let cur = null;
+function card(id) {
+  const c = C.find(q => q.id === id), box = $('card'); cur = id;
+  box.classList.toggle('start', !c); document.body.classList.toggle('near', !!c);
+  if (!c) { box.innerHTML = '<h2>IHE–FFH–ORC with R123</h2><p>100 kW of hot air gives 17.97 kW of net power. <b class="L">Blue pipes</b> carry liquid, <b class="V">orange pipes</b> carry vapour.</p><p id="step">Tap a name for its values. The sizes follow the base case, the layout is an example.</p>'; }
+  else {
+    const n = TOUR.indexOf(id), ph = s => S[s][2].includes('vapour') ? 'V' : 'L', row = (h, k) => `<tr><th>${h}</th>${c.s.map(s => `<td${k === 2 ? ` class="${ph(s)}"` : ''}>${k === 2 && c.s.length > 2 ? S[s][2].split(' ')[1] : S[s][k]}</td>`).join('')}</tr>`;
+    box.innerHTML = `<button id="close" aria-label="Close">×</button>${n < 0 ? '' : `<p id="step">Step ${n + 1} of ${TOUR.length}</p>`}<h2>${c.name}</h2>${c.s.length ? `<table><thead><tr><th>State</th>${c.s.map(s => `<th class="${ph(s)}">${s}</th>`).join('')}</tr></thead><tbody>${row('T (°C)', 0)}${row('P (kPa)', 1)}${row('Phase', 2)}</tbody></table>` : ''}<p id="kpi">${c.v}<small>${c.l}</small></p><p>${c.t}</p>`;
+    $('close').onclick = () => go(null);
+  }
+  $('next').textContent = id && TOUR.includes(id) ? (id === 'CD' ? 'Start again' : 'Next step') : 'Follow the fluid';
+  $('prev').hidden = !(id && TOUR.indexOf(id) > 0);
+  for (const b of $('labels').children) b.classList.toggle('sel', b.dataset.id === id);
+}
+
+// ------------------------------------------------------------------ scene
+const V = a => new THREE.Vector3(a[0], a[2], -a[1]);          // model: z up; page: y up
+const canvas = $('stage'); let R, scene, cam, ctl, model, flow = !still, names = true, dirty = true, fly = null; const fans = [], pulses = [], byId = {};
+function setup() {
+  THREE.ColorManagement.legacyMode = false;
+  R = new THREE.WebGLRenderer({ canvas, antialias: true }); R.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); R.outputEncoding = THREE.sRGBEncoding; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.02; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; R.shadowMap.autoUpdate = false;
+  scene = new THREE.Scene(); scene.background = new THREE.Color('#c9cecb'); scene.fog = new THREE.Fog('#c9cecb', 22, 46);
+  scene.environment = new THREE.PMREMGenerator(R).fromScene(new THREE.RoomEnvironment(), .04).texture;
+  const sun = new THREE.DirectionalLight('#fff1dc', 2.5); sun.position.copy(V([-6.3 + .4, -11.7 + 1, 9])); sun.target.position.copy(V([.4, 1.4, 1])); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -6.5, right: 6.5, top: 4, bottom: -4, near: 2, far: 30 }); sun.shadow.bias = -.0004; sun.shadow.normalBias = .012; scene.add(sun, sun.target, new THREE.HemisphereLight('#dfeaf5', '#8f8d86', .35));
+  cam = new THREE.PerspectiveCamera(34, 1, .1, 80); ctl = new THREE.OrbitControls(cam, canvas); ctl.enableDamping = true; ctl.dampingFactor = .09; ctl.maxPolarAngle = Math.PI * .497; ctl.minDistance = .9; ctl.maxDistance = 40; ctl.addEventListener('change', () => dirty = true); ctl.addEventListener('start', () => fly = null);
+}
+const bytes = (s, T) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new T(u.buffer); };
+function build(d) {
+  const mats = {}, span = d.max.map((v, i) => (v - d.min[i]) / 65535);
+  for (const [k, m] of Object.entries(d.materials)) mats[k] = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(m.color), metalness: m.metal, roughness: Math.max(.2, m.rough), clearcoat: m.coat, clearcoatRoughness: .2, vertexColors: true, envMapIntensity: m.metal > .5 ? 1.15 : .62, side: /arrow/.test(k) ? THREE.DoubleSide : THREE.FrontSide });
+  for (const k of ['arrow', 'white arrow']) mats[k] = new THREE.MeshBasicMaterial({ color: new THREE.Color(d.materials[k].color), side: THREE.DoubleSide, toneMapped: false });
+  mats.lamp.emissive = new THREE.Color('#2ecc71'); mats.lamp.emissiveIntensity = .8;
+  model = new THREE.Group(); scene.add(model);
+  d.parts.forEach(p => {
+    const q = bytes(p.p, Uint16Array), n = bytes(p.n, Int8Array), a = bytes(p.a, Uint8Array), pos = new Float32Array(p.v * 3), nor = new Float32Array(p.v * 3), col = new Float32Array(p.v * 3), fan = p.g.startsWith('FAN') ? d.fans[+p.g[3]] : [0, 0, 0];
+    for (let i = 0; i < p.v; i++) {
+      const x = d.min[0] + q[i * 3] * span[0] - fan[0], y = d.min[1] + q[i * 3 + 1] * span[1] - fan[1], z = d.min[2] + q[i * 3 + 2] * span[2] - fan[2];
+      pos[i * 3] = x; pos[i * 3 + 1] = z; pos[i * 3 + 2] = -y; nor[i * 3] = n[i * 3] / 127; nor[i * 3 + 1] = n[i * 3 + 2] / 127; nor[i * 3 + 2] = -n[i * 3 + 1] / 127;
+      col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = .28 + .72 * Math.pow(a[i] / 255, .8);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(new THREE.BufferAttribute(bytes(p.i, p.v < 65536 ? Uint16Array : Uint32Array), 1));
+    const m = new THREE.Mesh(g, mats[p.m]); m.castShadow = m.receiveShadow = true; m.userData.g = p.g;
+    if (p.g.startsWith('FAN')) { m.position.copy(V(fan)); fans.push(m); }
+    model.add(m); (byId[p.g] = byId[p.g] || []).push(m);
+  });
+  // pulses that run along the pipes; one of seven goes from the valve to the feed fluid heater (extraction 13.9 %)
+  const ring = new THREE.CylinderGeometry(1, 1, 1, 28, 1, true), pale = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: .82, side: THREE.DoubleSide });
+  const rad = { 1: .028, 2: .028, 3: .028, 4: .03, 5: .03, 6: .045, 7: .058, 8: .058, 9: .042, 10: .075, 11: .062 };
+  for (const [k, pts] of Object.entries(d.pipes)) {
+    const P = pts.map(V), path = new THREE.CurvePath(), r = Math.max(.09, 2.2 * rad[k]); let a = P[0];
+    for (let i = 1; i < P.length - 1; i++) { const u = P[i - 1].clone().sub(P[i]), v = P[i + 1].clone().sub(P[i]), t = Math.min(k === '11' ? .15 : r, u.length() * .499, v.length() * .499), s = P[i].clone().addScaledVector(u.normalize(), t), e = P[i].clone().addScaledVector(v.normalize(), t); path.add(new THREE.LineCurve3(a, s)); path.add(new THREE.QuadraticBezierCurve3(s, P[i], e)); a = e; }
+    path.add(new THREE.LineCurve3(a, P[P.length - 1])); const L = path.getLength(), n = Math.max(1, Math.round(L / (k === '9' ? 2.6 : .42))), m = new THREE.InstancedMesh(ring, pale, n); m.frustumCulled = false; m.visible = flow; scene.add(m); pulses.push({ m, path, L, n, r: rad[k] + .0025 });
+  }
+}
+function site(tex) {
+  const add = (t, w, h, place) => { t.encoding = THREE.sRGBEncoding; t.anisotropy = R.capabilities.getMaxAnisotropy(); const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, toneMapped: false })); place(m); scene.add(m); };
+  add(tex[0], 22, 13.36, m => { m.rotation.x = -Math.PI / 2; m.position.copy(V([0, (-9 + 4.36) / 2, 0])); });
+  add(tex[1], 22, 6.6, m => m.position.copy(V([0, 4.36, 3.3])));
+  const f = new THREE.Mesh(new THREE.PlaneGeometry(160, 160), new THREE.MeshBasicMaterial({ color: '#acb0b3', toneMapped: false })); f.rotation.x = -Math.PI / 2; f.position.y = -.02; scene.add(f);
+}
+
+// ------------------------------------------------------------------ camera moves
+function fit(v) {                                              // step back on narrow screens
+  const to = V(v.to), from = V(v.from), wide = Math.max(1, (v === HOME ? 1.72 : 1.05) / cam.aspect); return { to, from: to.clone().add(from.sub(to).multiplyScalar(v === HOME ? Math.min(wide, 3.4) : Math.min(wide, 1.7))) };
+}
+function go(id) { card(id); const f = fit(id ? C.find(c => c.id === id) : HOME); const o = id ? 1 : 0; if (still) { cam.position.copy(f.from); ctl.target.copy(f.to); off = o; shift(); } else fly = { t: 0, o0: off, o1: o, p0: cam.position.clone(), t0: ctl.target.clone(), p1: f.from, t1: f.to }; }
+function size() { const w = innerWidth, h = innerHeight; R.setSize(w, h, false); cam.aspect = w / h; shift(); }
+let off = 0;                                                  // moves the picture beside the card (wide) or above it (narrow)
+function shift() { const w = innerWidth, h = innerHeight; if (w > 700) cam.setViewOffset(w, h, off * w * .13, 0, w, h); else cam.setViewOffset(w, h, 0, h * (.10 + .10 * off), w, h); cam.updateProjectionMatrix(); dirty = true; }
+
+// ------------------------------------------------------------------ labels
+const L3 = {}; C.forEach(c => { const b = document.createElement('button'); b.textContent = c.short || c.name; b.dataset.id = c.id; b.className = 'off'; b.onclick = () => go(c.id); $('labels').append(b); L3[c.id] = { b, p: V(c.at), w: 0, up: /EV|CD|CAB/.test(c.id) ? 0 : 20 }; });
+const ray = { v: null };
+function place() {
+  const w = innerWidth, h = innerHeight, used = [], k = $('card').getBoundingClientRect(), blocks = [k, $('names').parentElement.getBoundingClientRect()], order = C.map(c => c.id).sort((a, b) => (b === cur) - (a === cur)), v = new THREE.Vector3();
+  for (const id of order) {
+    const q = L3[id]; if (!q.w) { q.b.classList.remove('dot'); q.w = q.b.offsetWidth; q.h = q.b.offsetHeight; }
+    v.copy(q.p).project(cam); const x = (v.x + 1) / 2 * w, y = (1 - v.y) / 2 * h; let hide = !names || v.z > 1 || x < 6 || x > w - 6 || y < 6 || y > h - 6;
+    let r = { left: x - q.w / 2, right: x + q.w / 2, top: y - q.h / 2 - q.up, bottom: y + q.h / 2 - q.up }; const hit = (a, b, g) => a.left < b.right + g && a.right > b.left - g && a.top < b.bottom + g && a.bottom > b.top - g;
+    const dot = used.some(u => hit(r, u, 4)) || r.left < 4 || r.right > w - 4 || blocks.some(u => hit(r, u, 2)); if (dot) r = { left: x - 9, right: x + 9, top: y - 9, bottom: y + 9 };
+    if (!hide && dot && (blocks.some(u => hit(r, u, 0)) || used.some(u => hit(r, u, 0)))) hide = true;
+    if (!hide) used.push(r); q.b.classList.toggle('dot', dot); q.b.classList.toggle('off', hide); q.b.title = dot ? q.b.textContent : ''; q.b.style.transform = `translate(${r.left.toFixed(1)}px,${r.top.toFixed(1)}px)`;
+  }
+}
+
+// ------------------------------------------------------------------ frame loop
+let last = 0, clock = 0; const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), SC = new THREE.Vector3();
+function frame(t) {
+  requestAnimationFrame(frame); const dt = Math.min(.05, (t - last) / 1000); last = t;
+  if (fly) { fly.t = Math.min(1, fly.t + dt / 1.1); const e = fly.t < .5 ? 4 * fly.t ** 3 : 1 - Math.pow(-2 * fly.t + 2, 3) / 2; cam.position.lerpVectors(fly.p0, fly.p1, e); ctl.target.lerpVectors(fly.t0, fly.t1, e); off = fly.o0 + (fly.o1 - fly.o0) * e; shift(); if (fly.t === 1) fly = null; }
+  ctl.update();
+  if (flow) {
+    clock += dt; dirty = true; fans.forEach(f => f.rotation.y = clock * 5);
+    for (const q of pulses) { for (let i = 0; i < q.n; i++) { const u = ((clock * .55 / q.L + i / q.n) % 1), p = q.path.getPointAt(u), d = q.path.getTangentAt(u); Q.setFromUnitVectors(UP, d); SC.set(q.r, .05, q.r); M.compose(p, Q, SC); q.m.setMatrixAt(i, M); } q.m.instanceMatrix.needsUpdate = true; }
+  }
+  if (dirty) { dirty = false; const z = cam.position.distanceTo(ctl.target); scene.fog.near = z + 9; scene.fog.far = z + 34; R.render(scene, cam); place(); }
+}
+
+// ------------------------------------------------------------------ picking on the model
+let down = null; canvas.addEventListener('pointerdown', e => down = [e.clientX, e.clientY]);
+canvas.addEventListener('pointerup', e => {
+  if (!down || !model || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return; const w = innerWidth, h = innerHeight, rc = new THREE.Raycaster(); rc.setFromCamera({ x: e.clientX / w * 2 - 1, y: 1 - e.clientY / h * 2 }, cam);
+  const hit = rc.intersectObjects(model.children, false)[0]; if (!hit) return; const g = hit.object.userData.g, id = g.startsWith('FAN') ? 'CD' : g; if (C.some(c => c.id === id)) go(id);
+});
+
+// ------------------------------------------------------------------ buttons
+$('next').onclick = () => { const i = TOUR.indexOf(cur); go(TOUR[(i + 1) % TOUR.length]); };
+$('prev').onclick = () => { const i = TOUR.indexOf(cur); if (i > 0) go(TOUR[i - 1]); };
+$('home').onclick = () => go(null);
+$('flow').onclick = () => { flow = !flow; $('flow').setAttribute('aria-pressed', flow); pulses.forEach(q => q.m.visible = flow); dirty = true; };
+$('names').onclick = () => { names = !names; $('names').setAttribute('aria-pressed', names); dirty = true; };
+$('flow').setAttribute('aria-pressed', flow);
+addEventListener('keydown', e => { if (e.key === 'ArrowRight') $('next').click(); if (e.key === 'ArrowLeft') $('prev').click(); if (e.key === 'Escape') go(null); });
+card(null);
+
+// ------------------------------------------------------------------ start
+async function text(url, size, tick) { const r = await fetch(url); if (!r.ok) throw Error(url + ' ' + r.status); if (!r.body) return r.text(); const rd = r.body.getReader(), dec = new TextDecoder(); let s = '', n = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; n += value.length; s += dec.decode(value, { stream: true }); tick(n / size); } return s + dec.decode(); }
+async function pic(u) { const r = await fetch(u); if (!r.ok) throw Error(u + ' ' + r.status); const i = new Image(); i.src = URL.createObjectURL(await r.blob()); await i.decode(); const t = new THREE.Texture(i); t.needsUpdate = true; return t; }
+(async () => {
+  try {
+    setup(); size(); const f = fit(HOME); cam.position.copy(f.from); ctl.target.copy(f.to);
+    const [d, a, b] = await Promise.all([text('model.json', 4292966, x => $('bar').style.width = Math.min(100, x * 100) + '%'), pic('ground.jpg'), pic('wall.jpg')]);
+    build(JSON.parse(d)); site([a, b]); R.shadowMap.needsUpdate = true; $('load').remove(); addEventListener('resize', () => { size(); if (!cur && !fly) { const g = fit(HOME); cam.position.copy(g.from); ctl.target.copy(g.to); } }); document.fonts && document.fonts.ready.then(() => { for (const q of Object.values(L3)) q.w = 0; dirty = true; }); requestAnimationFrame(frame);
+  } catch (e) { $('loadtext').textContent = window.WebGLRenderingContext ? 'The 3D model did not load. Please reload the page.' : 'This browser cannot show 3D graphics (WebGL is off).'; console.error(e); }
+})();
+}
+</script>
+</body>
+</html>
